@@ -28,6 +28,7 @@ node website-translator-core/src/index.js translate site-test dist-output --sour
 3. **Creates** a `/[lang]/` subdirectory with translated files
 4. **Copies all assets** (images, CSS, JS) to both locations
 5. **Generates** sitemap and injects SEO tags
+   - JSON-LD (`<script type="application/ld+json">`) is translated too: texts (descriptions, FAQ answers, page names) go through the same cache; internal URLs (`url`, `item`, `@id`) get the `/[lang]/` prefix and `inLanguage` becomes the target locale. Business, brand and service names are kept, and site-wide entities (`https://site.com/#business`, `/#website`) keep their `@id` and `url` in every language. See `src/jsonld.js`.
 6. **Saves** translation cache to `<source-dir>/translations.json`
 
 ## Viewing Results:

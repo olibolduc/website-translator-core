@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import * as cheerio from 'cheerio';
 import { injectSeoTags, generateGlobalSitemap } from './seo.js';
+import { extractJsonLdBlocks, writeJsonLdBlocks } from './jsonld.js';
 
 // Items that must never be copied into the published output
 // (repo/tooling files that would otherwise become publicly accessible)
@@ -151,7 +152,7 @@ export class Builder {
 
                 // A. Prepare Translated Version
                 const content = await fs.readFile(file, 'utf-8');
-                let translatedContent = await this.translateHtml(content, sourceLang, targetLang, targetLocale);
+                let translatedContent = await this.translateHtml(content, sourceLang, targetLang, targetLocale, { baseUrl, sourceLocale });
 
                 // Prefix internal links with the language so navigation stays in-language
                 translatedContent = this.localizeInternalLinks(translatedContent, targetLang);
@@ -384,9 +385,16 @@ export class Builder {
         return imageMap;
     }
 
-    async translateHtml(html, sourceLang, targetLang, targetLocale) {
+    async translateHtml(html, sourceLang, targetLang, targetLocale, { baseUrl = '', sourceLocale = '' } = {}) {
         const $ = cheerio.load(html);
         const nodesToTranslate = [];
+
+        // JSON-LD (schema.org): localize URLs and inLanguage, collect texts to translate
+        const sourceCodes = [sourceLang, sourceLocale].filter(Boolean).map(c => c.toLowerCase());
+        const jsonLdBlocks = extractJsonLdBlocks($, { targetLang, targetLocale, baseUrl: baseUrl.replace(/\/$/, ''), sourceCodes });
+        jsonLdBlocks.forEach(block => block.slots.forEach(slot => {
+            nodesToTranslate.push({ type: 'jsonld', slot, text: slot.text });
+        }));
 
         // Extract nodes to translate
         $('body').find('*').each((i, el) => {
@@ -465,9 +473,13 @@ export class Builder {
                     $(item.node).attr(item.attrName, translation);
                 } else if (item.type === 'meta') {
                     item.node.attr('content', translation);
+                } else if (item.type === 'jsonld') {
+                    item.slot.holder[item.slot.key] = translation;
                 }
             }
         });
+
+        writeJsonLdBlocks($, jsonLdBlocks);
 
         // Update Lang Attribute
         $('html').attr('lang', targetLocale);
